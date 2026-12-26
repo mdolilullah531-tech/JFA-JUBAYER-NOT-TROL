@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="bn"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>JFA Game</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23ff8a1f'/%3E%3Ctext x='32' y='42' font-family='Arial' font-size='27' font-weight='bold' text-anchor='middle'%3EJFA%3C/text%3E%3C/svg%3E">
+<meta name="description" content="JFA Game: 1000 লেভেলের ফাঁদের গেম">
+<meta name="claude:search" content="JFA is a Bengali trap platformer with 1000 generated levels. Move and jump to reach the door while the floor opens, spikes appear, blocks fall and the door runs away.">
+<style>
+:root{color-scheme:dark}html,body{margin:0;height:100%;overflow:hidden;background:#000}
+body{font:18px sans-serif;user-select:none;-webkit-user-select:none}
+#app{position:fixed;inset:0;background:#000;color:#fff;box-sizing:border-box;padding:env(safe-area-inset-top,0) env(safe-area-inset-right,0) env(safe-area-inset-bottom,0) env(safe-area-inset-left,0)}
+@media(orientation:portrait){#app{inset:auto;left:100vw;top:0;width:100vh;height:100vw;transform-origin:0 0;transform:rotate(90deg);padding:0 env(safe-area-inset-bottom,0) 0 env(safe-area-inset-top,0)}}
+section{display:none;width:100%;height:100%;position:relative}section.on{display:flex;flex-direction:column}
+canvas{width:100%;flex:1;min-height:0;touch-action:none}
+button{border:0;background:#333;color:#fff;border-radius:14px;font:inherit;touch-action:manipulation}
+#start{position:absolute;right:20px;bottom:18px;padding:14px 38px;font-size:28px;font-weight:bold;background:#000;border:3px solid #fff;animation:pulse 1s infinite alternate}
+@keyframes pulse{to{transform:scale(1.12)}}
+#map{overflow-y:auto;background:#ff8a1f;touch-action:pan-x pan-y}#grid{position:relative;height:70080px;margin-top:60px}#grid svg{position:absolute;inset:0;width:100%;height:100%}
+#grid button{position:absolute;width:56px;height:56px;border-radius:50%;background:#000;border:5px solid #e5231b;padding:0}#grid button.w{border-color:#1fbf4a}
+.dots{position:absolute;top:8px;right:8px;width:48px;height:44px;font-size:26px}
+#pad{display:flex;justify-content:space-between;padding:6px 18px}
+#pad button{width:92px;height:68px;font-size:36px;touch-action:none}#pad div{display:flex;gap:18px}
+</style></head><body><div id="app">
+<section id="home" class="on"><canvas id="hc" width="640" height="360"></canvas><button id="start">START ▶</button></section>
+<section id="map"><button class="dots" data-h aria-label="হোম">⌂</button><div id="grid"></div></section>
+<section id="game"><canvas id="c" width="640" height="360"></canvas><button class="dots" data-h aria-label="হোম">⋮</button>
+<div id="pad"><div><button id="l" aria-label="বামে">◀</button><button id="r" aria-label="ডানে">▶</button></div><button id="j" aria-label="লাফ">▲</button></div></section></div>
+<script>
+const $=i=>document.getElementById(i),k={};let x=$('c').getContext('2d');const gx=x,hx=$('hc').getContext('2d');
+for(const id of['l','r','j']){const b=$(id);b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);k[id]=1};b.onpointerup=b.onpointercancel=()=>k[id]=0}
+const keys={ArrowLeft:'l',ArrowRight:'r',ArrowUp:'j',' ':'j'};
+onkeydown=onkeyup=e=>{if(keys[e.key]){k[keys[e.key]]=e.type=='keydown';e.preventDefault()}};
+let won=new Set();try{won=new Set(JSON.parse(localStorage.getItem('jfaWon'))||[])}catch(e){}
+let n=0,deaths=0,p,o,door,ran,lv,tick=0,screen_='home',turn=0,lastX=null;
+function make(i){let s=(i+1)*2654435761>>>0;const r=m=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return(s>>>16)%m};
+const l={pit:[],spike:[],rock:[],saw:[],flip:i>4&&r(3)==0,run:i>2&&r(4)==0};
+const count=Math.min(3,1+(i/4|0)),skip=r(3);
+for(let j=0;j<3;j++){if(count<3&&(j+skip)%3>=count)continue;const at=140+j*150+r(15),type=i<4?['pit','spike','rock','saw'][i]:['pit','spike','rock','saw'][r(4)];
+if(type=='pit')l.pit.push([at-25-r(40),at,50+r(31)]);else if(type=='spike')l.spike.push([at-45-r(50),at+10]);else l[type].push([at-50-r(60),at+10])}
+return l}
+function load(){lv=make(n);p={x:30,y:270,vy:0,g:true};door=575;ran=false;o={};for(const t of['pit','spike','rock','saw'])o[t]=lv[t].map(a=>({a,on:false,y:0,x:a[1]}))}
+function die(){deaths++;load()}
+const hit=(X,w,Y,h)=>p.x+18>X&&p.x+4<X+w&&p.y+30>Y&&p.y-12<Y+h;
+function step(){
+let vx=(k.r?4:0)-(k.l?4:0);if(lv.flip)vx=-vx;p.x=Math.max(0,Math.min(618,p.x+vx));p.v=vx;
+if(k.j&&p.g){p.vy=-11;p.g=false}p.vy+=.6;p.y+=p.vy;
+for(const t in o)for(const q of o[t])if(p.x>q.a[0])q.on=true;
+const hole=o.pit.some(q=>q.on&&p.x+4>q.a[1]&&p.x+18<q.a[1]+q.a[2]);
+if(!hole&&p.y>=270&&p.y<290){p.y=270;p.vy=0;p.g=true}else p.g=false;
+if(p.y>360)return die();
+for(const q of o.spike)if(q.on&&hit(q.x,36,284,16))return die();
+for(const q of o.saw)if(q.on){q.x=q.a[1]+Math.sin(tick/20)*25;if(hit(q.x+4,24,276,24))return die()}
+for(const q of o.rock)if(q.on&&q.y<260){q.y=Math.min(q.y+7,260);if(q.y<260&&hit(q.x,36,q.y,36))return die()}
+if(lv.run&&!ran&&p.x>door-60){ran=true;door=70}
+if(p.x+18>door+8&&p.x+4<door+28&&p.y>240){won.add(n);try{localStorage.setItem('jfaWon',JSON.stringify([...won]))}catch(e){}if(n<999){n++;load()}else show('map')}}
+function draw(){x.save();x.fillStyle='#ff8a1f';x.fillRect(0,0,640,360);
+if(lv.flip){x.translate(640,0);x.scale(-1,1)}
+x.fillStyle='#000';x.fillRect(0,300,640,60);
+x.fillStyle='#ff8a1f';for(const q of o.pit)if(q.on)x.fillRect(q.a[1],300,q.a[2],60);
+x.fillStyle='#000';for(const q of o.spike)if(q.on)for(let i=0;i<36;i+=12){x.beginPath();x.moveTo(q.x+i,300);x.lineTo(q.x+i+6,283);x.lineTo(q.x+i+12,300);x.fill()}
+for(const q of o.rock)x.fillRect(q.x,q.y,36,36);
+for(const q of o.saw)if(q.on){x.beginPath();for(let i=0;i<20;i++){const a=i*Math.PI/10+tick/5,R=i%2?10:16;x.lineTo(q.x+16+R*Math.cos(a),288+R*Math.sin(a))}x.fill()}
+x.fillRect(door,232,36,68);x.fillStyle='#ff8a1f';x.fillRect(door+26,274,5,5);
+man(p.x+11,p.y+30,1,p.g?(p.v?Math.sin(p.x/9):.3):1,0);x.restore();
+}
+function line(...a){x.beginPath();x.moveTo(a[0],a[1]);for(let i=2;i<a.length;i+=2)x.lineTo(a[i],a[i+1]);x.stroke()}
+// X: centre, Y: feet, z: size, sw: limb swing, t: turn angle
+function man(X,Y,z,sw,t,col='#000'){const f=Math.cos(t),side=Math.sin(t),w=(Math.abs(f)*.7+.3);x.save();x.translate(X,Y);x.scale(z,z);x.strokeStyle=x.fillStyle=col;x.lineWidth=6;x.lineCap='round';
+const a=sw*11*(t?w:1);x.beginPath();x.arc(0,-37,10,0,7);x.fill();line(0,-28,0,-14);line(-a,0,0,-14,a,0);line(a*1.2,-13,0,-25,-a*1.2,-13);
+if(f>-.2){x.fillStyle='#fff';for(const e of[-4,4]){const ex=e*f+side*7;if(Math.abs(ex)<9)x.fillRect(ex-2,-40,4,5)}}x.restore()}
+function home(){x=hx;x.fillStyle='#ff8a1f';x.fillRect(0,0,640,360);x.fillStyle='#000';x.fillRect(0,300,640,60);
+const run=(tick*3)%1000-100;man(run,300,1.1,Math.sin(tick/5),0,'#5a2400');
+for(let i=0;i<7;i++){const X=run-70-i*42;man(X,300,1+(i%3)*.15,Math.sin(tick/4+i),0,'#7a0d0d');x.fillStyle='#fff';x.fillRect(X-2,252-(i%3)*7,9,2)}
+x.fillStyle='#000';x.font='bold 56px sans-serif';x.textAlign='center';x.fillText('JFA',320,66);man(320,330,4,.55,turn);x=gx}
+$('hc').onpointerdown=e=>{$('hc').setPointerCapture(e.pointerId);lastX=innerHeight>innerWidth?e.clientY:e.clientX};
+$('hc').onpointermove=e=>{if(lastX===null)return;const v=innerHeight>innerWidth?e.clientY:e.clientX;turn+=(v-lastX)/60;lastX=v};
+$('hc').onpointerup=$('hc').onpointercancel=()=>lastX=null;
+function show(id){screen_=id;for(const e of document.querySelectorAll('section'))e.className=e.id==id?'on':'';for(const q in k)k[q]=0;
+if(id=='map'){const bs=$('grid').querySelectorAll('button');bs.forEach((b,i)=>b.className=won.has(i)?'w':'');let i=0;while(won.has(i)&&i<999)i++;$('map').scrollTop=i*70-80}}
+const mx=i=>50+Math.sin(i*.7)*36;
+$('grid').innerHTML='<svg viewBox="0 0 100 70080" preserveAspectRatio="none"><polyline fill="none" stroke="#000" stroke-width="10" stroke-dasharray="14 8" vector-effect="non-scaling-stroke" points="'+Array.from({length:1000},(_,i)=>mx(i)+','+(i*70+28)).join(' ')+'"/></svg>';
+for(let i=0;i<1000;i++){const b=document.createElement('button');b.textContent=(i+1).toLocaleString('bn');b.style.cssText=`left:calc(${mx(i)}% - 28px);top:${i*70}px`;b.onclick=()=>{n=i;load();show('game')};$('grid').append(b)}
+$('start').onclick=()=>show('map');for(const b of document.querySelectorAll('[data-h]'))b.onclick=()=>show('home');
+let acc=0,last=0;
+function frame(t){acc+=Math.min(t-last,100);last=t;while(acc>16){tick++;if(screen_=='game')step();acc-=16}
+if(screen_=='game')draw();if(screen_=='home')home();requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+</script></body></html>
